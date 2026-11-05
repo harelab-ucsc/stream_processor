@@ -17,7 +17,10 @@ namespace {
 // cal_data is a 4-element array [F_0 … F_3] produced by MicaCRPCal.
 // Returns 1.0f when missing/invalid — output becomes raw_DN / dtype_max ∈ [0,1].
 float resolve_factor(const float * cal_data, py::ssize_t cal_len, int slice_idx) {
-    if (!cal_data || slice_idx >= cal_len) {
+    if (!cal_data) {
+        return 1.0f;  // Uncalibrated passthrough before panel scan
+    }
+    if (slice_idx >= cal_len) {
         std::fprintf(stderr,
             "[spectral_correct] ERROR: no calibration factor for slice %d "
             "(cal_len=%zd) — falling back to factor=1.0\n",
@@ -54,6 +57,19 @@ void apply_factor(const py::array & in, py::array_t<float> & out,
             dst_row[x] = static_cast<float>(src_row[x]) * scale;
         }
     }
+}
+
+struct DTypeInfo {
+    char kind;
+    py::ssize_t itemsize;
+};
+
+DTypeInfo get_dtype_info(const py::array & arr) {
+    const py::object dt_obj = arr.attr("dtype");
+    const std::string kind_str = dt_obj.attr("kind").cast<std::string>();
+    const char kind = kind_str.empty() ? '\0' : kind_str[0];
+    const py::ssize_t itemsize = dt_obj.attr("itemsize").cast<py::ssize_t>();
+    return {kind, itemsize};
 }
 
 }  // namespace
@@ -105,16 +121,14 @@ std::vector<py::array_t<float>> process_cam0(
         outputs.emplace_back(py::array_t<float>({h, slice_w}));
     }
 
-    const auto dt = input.dtype();
-    const auto itemsize = dt.itemsize();
-    const char kind = dt.kind();
-    const bool is_int_kind = (kind == 'u' || kind == 'i');
-    const bool is_8bit  = is_int_kind && (itemsize == 1);
-    const bool is_16bit = is_int_kind && (itemsize == 2);
+    const auto dt_info = get_dtype_info(input);
+    const bool is_int_kind = (dt_info.kind == 'u' || dt_info.kind == 'i');
+    const bool is_8bit  = is_int_kind && (dt_info.itemsize == 1);
+    const bool is_16bit = is_int_kind && (dt_info.itemsize == 2);
     if (!is_8bit && !is_16bit) {
         throw std::invalid_argument(
             std::string("process_cam0: input dtype must be 1- or 2-byte integer; got ") +
-            py::str(static_cast<py::object>(dt)).cast<std::string>());
+            py::str(input.attr("dtype")).cast<std::string>());
     }
 
     const float dtype_max = is_8bit ? 255.0f : 65535.0f;
@@ -158,16 +172,14 @@ std::vector<py::array> process_cam1(py::array input, py::list ffc_gain, int num_
             " must be even to preserve Bayer phase");
     }
 
-    const auto dt = input.dtype();
-    const auto itemsize = dt.itemsize();
-    const char kind = dt.kind();
-    const bool is_int_kind = (kind == 'u' || kind == 'i');
-    const bool is_8bit  = is_int_kind && (itemsize == 1);
-    const bool is_16bit = is_int_kind && (itemsize == 2);
+    const auto dt_info = get_dtype_info(input);
+    const bool is_int_kind = (dt_info.kind == 'u' || dt_info.kind == 'i');
+    const bool is_8bit  = is_int_kind && (dt_info.itemsize == 1);
+    const bool is_16bit = is_int_kind && (dt_info.itemsize == 2);
     if (!is_8bit && !is_16bit) {
         throw std::invalid_argument(
             std::string("process_cam1: input dtype must be 1- or 2-byte integer; got ") +
-            py::str(static_cast<py::object>(dt)).cast<std::string>());
+            py::str(input.attr("dtype")).cast<std::string>());
     }
 
     const int cv_src_type = is_8bit ? CV_8UC1 : CV_16UC1;
@@ -239,9 +251,9 @@ std::vector<std::string> check_slice_health(py::array slice) {
         return issues;
     }
 
-    const auto dt = slice.dtype();
-    const char kind = dt.kind();
-    const auto itemsize = dt.itemsize();
+    const auto dt_info = get_dtype_info(slice);
+    const char kind = dt_info.kind;
+    const auto itemsize = dt_info.itemsize;
     const py::ssize_t n = slice.size();
 
     bool all_zero = true;
