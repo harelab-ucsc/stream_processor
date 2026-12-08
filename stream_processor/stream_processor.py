@@ -476,6 +476,9 @@ class SyncNode(Node):
         if self.img_format in (".tiff", ".tif"):
             self._save_geotiff(img, filename, pose)
         elif self.img_format == ".png":
+            # cv2.imwrite expects BGR; images arrive here in RGB order
+            if img.ndim == 3:
+                img = cv2.cvtColor(img, cv2.COLOR_RGB2BGR)
             cv2.imwrite(filename, img)
         elif self.img_format in (".jpeg", ".jpg"):
             self._save_geojpeg(img, filename, pose)
@@ -664,13 +667,11 @@ class SyncNode(Node):
                 cap, filename = self._pack_camera_capture(cam_name, time_str)
 
                 fr += 1
-                inp = cv2.cvtColor(img, cv2.COLOR_BGR2RGB)
-
-                dst = cv.remap(
-                    inp,
+                dst = cv2.remap(
+                    img,
                     params["map1"],
                     params["map2"],
-                    cv.INTER_LINEAR
+                    cv2.INTER_LINEAR
                 )
                 self.image_save(dst, filename, ins)
                 cams.append(cap)
