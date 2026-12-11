@@ -235,8 +235,10 @@ std::vector<py::array> process_cam1(py::array input, py::list ffc_gain, int num_
             cv::Mat dst(static_cast<int>(h), static_cast<int>(slice_w), cv_dst_type,
                         out_data, static_cast<size_t>(out_step));
 
-            // cv::cvtColor(src, dst, cv::COLOR_BayerBG2RGB);
-            cv::cvtColor(corrected, dst, cv::COLOR_BayerBG2RGB);
+            // cam1 is SBGGR16 (B at (0,0), R at (1,1)). OpenCV names Bayer
+            // patterns by the second row's 2nd/3rd pixels, so BGGR is
+            // COLOR_BayerRG*; COLOR_BayerBG2RGB swapped red and blue.
+            cv::cvtColor(corrected, dst, cv::COLOR_BayerRG2RGB);
         }
     }
 
