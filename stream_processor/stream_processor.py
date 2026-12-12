@@ -358,26 +358,12 @@ class SyncNode(Node):
                     f"{self.dir_name} exists now... Someone beat me to it."
                 )
         else:
-            self.get_logger().info(f"{self.dir_name} exists...")
-            self.clear_dir()
-        time.sleep(1)
-
-    def clear_dir(self):
-        try:
-            files = glob2.glob(os.path.join(self.dir_name, "*"))
-            if len(files) >= 1:
-                for file in files:
-                    if os.path.isfile(file):
-                        os.remove(file)
-                self.get_logger().info(
-                    f"All files in {self.dir_name} deleted successfully.\n"
-                )
-            else:
-                self.get_logger().info(f"No files in {self.dir_name}.\n")
-        except Exception as e:
+            # Never delete: after a restart this directory holds the flight's
+            # images and the flight_data.db that flight_db_node writes here.
             self.get_logger().info(
-                f"Error occurred while clearing {self.dir_name} files: {e}.\n"
+                f"{self.dir_name} exists; keeping its {len(os.listdir(self.dir_name))} entries."
             )
+        time.sleep(1)
 
     def update_check_list(self):
         self.check_list = [
